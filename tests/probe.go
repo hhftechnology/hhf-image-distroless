@@ -8,6 +8,7 @@ import (
  "os"
  "os/user"
  "time"
+ "strings"
 )
 
 func require(ok bool, message string) {
@@ -26,6 +27,15 @@ func main() {
   _, err := os.Stat(path)
   require(errors.Is(err, fs.ErrNotExist), "unexpected tool: " + path)
  }
+ manifest, err := os.ReadFile("/lib/apk/db/installed")
+ require(err == nil, "expected package inventory")
+ count := 0
+ for _, line := range strings.Split(string(manifest), "\n") {
+  if strings.HasPrefix(line, "P:") { count++; require(line == "P:ca-certificates" || line == "P:ca-certificates-bundle" || line == "P:tzdata", "unexpected package inventory") }
+ }
+ require(count == 3, "expected three package inventory entries")
+ release, err := os.ReadFile("/etc/os-release")
+ require(err == nil && strings.Contains(string(release), "ID=alpine"), "expected Alpine OS identity")
  info, err := os.Stat("/tmp")
  require(err == nil && info.Mode().Perm() == 0777 && info.Mode() & os.ModeSticky != 0, "expected sticky /tmp")
  require(os.WriteFile("/should-not-write", []byte("no"), 0600) != nil, "unexpected root filesystem write")

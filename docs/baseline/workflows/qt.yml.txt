@@ -1,0 +1,84 @@
+name: qt
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * *"
+  push:
+    tags:
+      - 'qt'
+jobs:
+  qt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: cron-update / get latest version
+        run: |
+          LATEST_VERSION=$(curl -fsSL --retry 3 -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/qt/qtbase/tags | jq -r ['.[].name | select(test("^v[0-9].[0-9].[0-9]$")) '][0] | sed 's/v//')
+          echo "OPENSSL_LATEST_VERSION=$(curl -fsSL --retry 3 -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/openssl/openssl/releases/latest | jq -r '.tag_name' | sed 's/openssl-//')" >> "${GITHUB_ENV}"
+          if [ "${LATEST_VERSION}" != "null" ]; then
+            if curl -kILs --fail https://hub.docker.com/v2/repositories/11notes/distroless/tags/qt-${LATEST_VERSION}; then
+              echo "tag ${LATEST_VERSION} exists already!"
+            else
+              echo "WORKFLOW_AUTO_UPDATE=true" >> "${GITHUB_ENV}"
+              echo "LATEST_VERSION=${LATEST_VERSION}" >> "${GITHUB_ENV}"
+            fi
+          else
+            echo "tag ${LATEST_VERSION} is null!"
+          fi
+
+      - name: init / base64 nested json
+        if: env.WORKFLOW_AUTO_UPDATE == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { Buffer } = require('node:buffer');
+            const etc = {
+              dockerfile:"qt.dockerfile",
+              tag:"qt",
+              version:"${{ env.LATEST_VERSION }}",
+              semver:{disable:{rolling: true}},
+              build:{
+                args:{
+                  OPENSSL_VERSION:'${{ env.OPENSSL_LATEST_VERSION }}',
+                  QT_CONFIGURATION:'normal',
+                }
+              },
+            };
+            core.exportVariable('WORKFLOW_BASE64JSON', Buffer.from(JSON.stringify(etc)).toString('base64'));
+
+      - name: build docker image
+        if: env.WORKFLOW_AUTO_UPDATE == 'true'
+        uses: benc-uk/workflow-dispatch@7a027648b88c2413826b6ddd6c76114894dc5ec4 # v1.3.1
+        with:
+          wait-for-completion: false
+          workflow: org.container.yml
+          token: "${{ secrets.REPOSITORY_TOKEN }}"
+          inputs: '{ "release":"false", "readme":"false", "run-name":"qt", "etc":"${{ env.WORKFLOW_BASE64JSON }}" }'
+
+      - name: init / base64 nested json
+        if: env.WORKFLOW_AUTO_UPDATE == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { Buffer } = require('node:buffer');
+            const etc = {
+              dockerfile:"qt.dockerfile",
+              tag:"qt-minimal",
+              version:"${{ env.LATEST_VERSION }}",
+              semver:{disable:{rolling: true}},
+              build:{
+                args:{
+                  OPENSSL_VERSION:'${{ env.OPENSSL_LATEST_VERSION }}',
+                  QT_CONFIGURATION:'minimal',
+                }
+              },
+            };
+            core.exportVariable('WORKFLOW_BASE64JSON', Buffer.from(JSON.stringify(etc)).toString('base64'));
+
+      - name: build docker image
+        if: env.WORKFLOW_AUTO_UPDATE == 'true'
+        uses: benc-uk/workflow-dispatch@7a027648b88c2413826b6ddd6c76114894dc5ec4 # v1.3.1
+        with:
+          wait-for-completion: false
+          workflow: org.container.yml
+          token: "${{ secrets.REPOSITORY_TOKEN }}"
+          inputs: '{ "release":"false", "readme":"false", "run-name":"qt-minimal", "etc":"${{ env.WORKFLOW_BASE64JSON }}" }'

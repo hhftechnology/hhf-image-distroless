@@ -1,0 +1,31 @@
+name: ds
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'ds'
+jobs:
+  ds:
+    runs-on: ubuntu-latest
+    steps:   
+      - name: init / base64 nested json
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { Buffer } = require('node:buffer');
+            const etc = {
+              dockerfile:"ds.dockerfile",
+              tag:"ds",
+              version:"latest",
+              semver:{disable:{rolling: true}},
+              build:{cache:false},
+            };
+            core.exportVariable('WORKFLOW_BASE64JSON', Buffer.from(JSON.stringify(etc)).toString('base64'));
+
+      - name: build docker image
+        uses: benc-uk/workflow-dispatch@7a027648b88c2413826b6ddd6c76114894dc5ec4 # v1.3.1
+        with:
+          wait-for-completion: false
+          workflow: org.container.yml
+          token: "${{ secrets.REPOSITORY_TOKEN }}"
+          inputs: '{ "release":"false", "readme":"false", "run-name":"ds", "etc":"${{ env.WORKFLOW_BASE64JSON }}" }'

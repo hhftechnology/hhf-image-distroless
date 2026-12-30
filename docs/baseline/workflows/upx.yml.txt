@@ -1,0 +1,71 @@
+name: upx
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'overwrite any existing tags'
+        type: string
+        required: false
+        default: 'false'
+  schedule:
+    - cron: "0 5 * * *"
+  push:
+    tags:
+      - 'upx'
+jobs:
+  upx:
+    runs-on: ubuntu-latest
+    steps:
+      # ╔═════════════════════════════════════════════════════╗
+      # ║                    SETUP UPDATE                     ║
+      # ╚═════════════════════════════════════════════════════╝
+      # GET LATEST VERSION
+      - name: init / get latest version of app
+        run: |
+          LATEST_VERSION=$(curl -fsSL --retry 3 -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/upx/upx/releases/latest | jq -r '.tag_name' | sed 's/v//')
+          if [ "${LATEST_VERSION}" != "null" ]; then
+            echo "APP_VERSION=${LATEST_VERSION}" >> "${GITHUB_ENV}"
+          else
+            echo "APP_VERSION=null" >> "${GITHUB_ENV}"
+          fi
+
+      # COMPARE LATEST VERSION WITH CURRENT OR FORCE UPDATE
+      - name: init / compare latest to current or force
+        if: env.APP_VERSION != 'null'
+        run: |
+          if [ "${{ github.event.inputs.force }}" == "true" ]; then
+            echo "WORKFLOW_AUTO_UPDATE=true" >> "${GITHUB_ENV}"
+            echo "[success] image will be forcefully updated!"
+          else
+            if curl -kILs --fail https://hub.docker.com/v2/repositories/11notes/distroless/tags/upx-${{ env.APP_VERSION }}; then
+              echo "[fail] tag ${{ env.APP_VERSION }} exist already."
+            else
+              echo "WORKFLOW_AUTO_UPDATE=true" >> "${GITHUB_ENV}"
+              echo "[success] new version ${{ env.APP_VERSION }} found, updating."
+            fi
+          fi
+
+      # CREATE BASE64 STRING FOR ETC
+      - name: init / base64 nested json
+        if: env.WORKFLOW_AUTO_UPDATE == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { Buffer } = require('node:buffer');
+            const etc = {
+              dockerfile:"upx.dockerfile",
+              tag:"upx",
+              version:"${{ env.APP_VERSION }}",
+              semver:{disable:{rolling: true}}
+            };
+            core.exportVariable('WORKFLOW_BASE64JSON', Buffer.from(JSON.stringify(etc)).toString('base64'));
+
+      # START DOCKER BUILD WORKFLOW
+      - name: execute / docker build
+        if: env.WORKFLOW_AUTO_UPDATE == 'true'
+        uses: benc-uk/workflow-dispatch@7a027648b88c2413826b6ddd6c76114894dc5ec4 # v1.3.1
+        with:
+          wait-for-completion: false
+          workflow: org.container.yml
+          token: "${{ secrets.REPOSITORY_TOKEN }}"
+          inputs: '{ "release":"false", "readme":"false", "run-name":"upx", "etc":"${{ env.WORKFLOW_BASE64JSON }}" }'

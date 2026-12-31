@@ -12,9 +12,9 @@ Reviewed recipe: [`5cf3bdbfd0ecafbcaca005214c7de0779f352128`](https://github.com
 
 ## Provenance and license
 
-- Official source: <https://github.com/alpinelinux/aports>
-- Source revision: Not available; artifact digest identifies the source.
-- Source digest: `sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2`
+- Upstream source repository: <https://github.com/alpinelinux/aports>
+- Source revision: Not available; pinned artifact digest identifies the build input, not a source revision.
+- Base image OCI digest: `sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2`
 - Build foundation: official\-base\-derived
 - License and redistribution: Recipe MIT; pinned Alpine components require package\-specific redistribution review; see LICENSE and apk\-lock\.
 - Retain all applicable copyright, license and notice files. Public recipe source does not itself authorize binary redistribution.
@@ -27,13 +27,20 @@ Reviewed recipe: [`5cf3bdbfd0ecafbcaca005214c7de0779f352128`](https://github.com
 
 ## Local build and test
 
-Use a native machine matching the selected platform and check out the exact reviewed recipe commit above. These commands build/test a local candidate; they do not publish it.
+Use a native machine matching the selected platform. Keep this documentation checkout (including any generated Compose file) and create a separate worktree at the exact reviewed recipe commit. These commands build/test a local candidate; they do not publish it.
+
+```sh
+git worktree add --detach ../hhf-image-distroless-reviewed 5cf3bdbfd0ecafbcaca005214c7de0779f352128
+```
 
 **default:**
 
 ```sh
-docker build -f Dockerfile -t hhf-local/distroless:candidate .
-sh tests/smoke.sh hhf-local/distroless:candidate
+(
+  cd ../hhf-image-distroless-reviewed
+  docker build -f Dockerfile -t hhf-local/distroless:candidate .
+  sh tests/smoke.sh hhf-local/distroless:candidate
+)
 ```
 
 ## Verification evidence
@@ -57,7 +64,7 @@ No reviewed deployment environment variables.
 ### Operational notes
 
 - Default runtime identity 1000:1000; no shell, package manager or default executable\. Consumer must provide a statically linked executable\.
-- Pinned Alpine 3\.23 OCI index digest sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2\. CA certificates 20261020\-r0 and tzdata 2026f\-r0 use signed SHA256 APK locks\. No single aports commit proved; 3\.23 is foundation base series, not a released HHF tag\.
+- Pinned Alpine 3\.23 OCI index digest sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2\. CA certificates 20261020\-r0 and tzdata 2026f\-r0 are checked against architecture\-specific SHA256 APK lock files; apk add performs APK package signature verification\. The lock files themselves are not signed\. Recipe adaptation provenance is recorded separately in NOTICE\.md\. No single aports commit proved; 3\.23 is foundation base series, not a released HHF tag\.
 - Only default target defined\. Other tool/specialized variants remain deferred\.
 - The smoke test imports a disposable static probe; runtime is not an application and cannot run on its own\.
 

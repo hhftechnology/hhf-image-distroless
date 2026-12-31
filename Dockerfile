@@ -19,6 +19,10 @@ RUN set -eux; \
     cp -R /usr/share/ca-certificates/. /distroless/usr/share/ca-certificates/; \
     cp -R /etc/ssl/certs/. /distroless/etc/ssl/certs/; \
     cp -R /usr/share/zoneinfo/. /distroless/usr/share/zoneinfo/; \
+    mkdir -p /distroless/lib/apk/db; \
+    cp -L /etc/os-release /distroless/etc/os-release; \
+    awk 'BEGIN { RS=""; ORS="\n\n" } /(^|\n)P:(ca-certificates|ca-certificates-bundle|tzdata)\n/ {print}' /lib/apk/db/installed > /distroless/lib/apk/db/installed; \
+    test "$(grep -c '^P:' /distroless/lib/apk/db/installed)" -eq 3; \
     chmod 1777 /distroless/tmp
 
 FROM scratch
